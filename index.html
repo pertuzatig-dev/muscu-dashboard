@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Muscu — Dashboard</title>
+<style>
+:root{--bg:#f6f8fa;--card:#fff;--ink:#1f2328;--muted:#6e7781;--line:#e4e8ec;--green:#1e8e3e;--yellow:#b06000;--red:#c5221f;--blue:#1967d2;--orange:#c25e00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:12px}
+.wrap{max-width:620px;margin:0 auto}
+h1{font-size:20px;margin:4px 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sub{color:var(--muted);font-size:12px;font-weight:400}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.total{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.big{font-size:40px;font-weight:800;line-height:1}
+.big small{font-size:16px;font-weight:600;color:var(--muted)}
+.meter{flex:1;min-width:140px;height:12px;background:#e9edf1;border-radius:99px;overflow:hidden}
+.meter>i{display:block;height:100%;border-radius:99px;background:var(--green);transition:width .4s}
+.meta{color:var(--muted);font-size:13px;margin-top:6px;width:100%}
+h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:16px 4px 6px}
+table{width:100%;border-collapse:collapse;table-layout:auto}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+td.num,th.num{text-align:center;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tr.today td{background:#fff8e1;font-weight:600}
+tr.today td:first-child{border-radius:8px 0 0 8px}
+tr.today td:last-child{border-radius:0 8px 8px 0}
+.bar{height:9px;min-width:70px;background:#e9edf1;border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:99px;background:var(--green)}
+.exo{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.exo:last-child{border-bottom:none}
+.exo .ic{font-size:17px;line-height:1.2;flex:none}
+.exo .t{flex:1;min-width:0}
+.exo .name{font-weight:600;overflow-wrap:anywhere}
+.exo .det{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.exo.done .name{text-decoration:line-through;color:var(--muted)}
+.tip{display:flex;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.tip:last-child{border-bottom:none}
+.empty{color:var(--muted);font-style:italic;padding:6px 0}
+.btn{display:inline-block;margin-left:auto;font-size:12px;color:var(--blue);text-decoration:none;border:1px solid var(--line);border-radius:99px;padding:4px 10px;background:#fff}
+footer{color:var(--muted);font-size:11px;text-align:center;padding:8px 0 18px}
+</style></head><body><div class="wrap">
+<h1>🏋️ Muscu <span class="sub" id="date"></span><a class="btn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/11-6WZsMws0roiOuyLutxcavm5ZhDsoodBdz7VZ4dFVE/edit">Ouvrir le Sheet ↗</a></h1>
+<div class="card" id="total"><div class="empty">Chargement…</div></div>
+<h2>Aujourd'hui</h2>
+<div class="card" id="today"></div>
+<h2>Par jour de la semaine</h2>
+<div class="card" style="padding:4px 10px"><table id="week"></table></div>
+<h2>Suggestions pour atteindre 100 %</h2>
+<div class="card" id="tips"></div>
+<footer id="foot"></footer>
+</div>
+<script>
+const BRIDGE="https://script.google.com/macros/s/AKfycbxo4x-uklDvhK6wzjeeoaXLmjQo8kGGsSVeQbpr6zWsIkLYJeBdSbX2tDvf10Hc0-qS/exec";
+const JOURS=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function color(p){return p>=100?'var(--green)':p>=50?'var(--yellow)':p>0?'var(--orange)':'var(--red)'}
+function todayISO(){
+  const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Zurich',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  return p;
+}
+function addDays(iso,n){
+  const d=new Date(iso+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10);
+}
+function parseDate(s){
+  const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||"").trim()); if(!m) return null;
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3])); return isNaN(d)?null:d;
+}
+function wdIndex(d){return (d.getUTCDay()+6)%7}
+function pctOf(d,p){return p?Math.round(100*d/p):0}
+function dotOf(d,p,past){if(!p)return "⚪";const x=d/p;if(x>=0.999)return "🟢";if(x>=0.5)return "🟡";if(x>0)return "🟠";return past?"🔴":"🔵"}
+function conseils(act,today){
+  const past=act.filter(r=>r.date.trim()<today);
+  const miss=past.filter(r=>!r.fait);
+  const notes=miss.map(r=>String(r.note||"").toLowerCase().trim());
+  const td=act.filter(r=>r.date.trim()===today);
+  const tdd=td.filter(r=>r.fait);
+  const tips=[];
+  if(td.length){
+    const rest=td.length-tdd.length;
+    if(rest===0) tips.push("✅ Séance du jour complète ("+tdd.length+"/"+td.length+") !");
+    else if(tdd.length===0) tips.push("▶ Aujourd'hui 0/"+td.length+" : commence par 2 exos (10 min).");
+    else tips.push("▶ Aujourd'hui "+tdd.length+"/"+td.length+", reste "+rest+" : enchaîne les plus rapides.");
+  } else tips.push("▶ Aucune séance prévue aujourd'hui : repos ou 10 min de cardio.");
+  let zero=0;
+  for(let i=1;i<=3;i++){
+    const ds=addDays(today,-i);
+    const day=act.filter(r=>r.date.trim()===ds);
+    if(day.length && !day.some(r=>r.fait)) zero++;
+    else if(day.length) break;
+  }
+  if(zero>=2) tips.push("🌱 "+zero+" jours à 0 % : vise juste 3 exos aujourd'hui.");
+  const cTemps=notes.filter(n=>n.includes("temps")).length;
+  const cOcc=notes.filter(n=>n.includes("occup")).length;
+  const cAbs=notes.filter(n=>n.includes("pas de machine")||(n.includes("pas d")&&n.includes("machine"))).length;
+  const cDoul=notes.filter(n=>n.includes("douleur")||n.includes("bless")).length;
+  const cVide=notes.filter(n=>n==="").length;
+  if(cTemps) tips.push("⏱ "+cTemps+"× pas le temps : format court 5 exos + 10 min cardio.");
+  if(cOcc) tips.push("🔒 "+cOcc+"× machine occupée : fais les machines en début de séance.");
+  if(cAbs) tips.push("🏋️ Machine absente : élévations latérales aux haltères, curl haltères.");
+  if(cDoul) tips.push("🩹 Douleur notée : ne force pas, repos sur l'exo.");
+  const cnt={};
+  for(const r of miss){
+    if(String(r.exercice).startsWith("Étirement")) continue;
+    cnt[r.exercice]=(cnt[r.exercice]||0)+1;
+  }
+  const top=Object.entries(cnt).filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,2);
+  if(top.length) tips.push("🔁 Plus ratés : "+top.map(x=>x[0]+" ("+x[1]+"×)").join(", ")+" → en premier.");
+  if(cVide) tips.push("📝 "+cVide+" exos sans note : écris temps / occupée / douleur.");
+  if(!tips.length) tips.push("Tout est fait, rien à améliorer : garde ce rythme 💪");
+  return tips.slice(0,4);
+}
+function compute(rows,today){
+  const act=rows.filter(r=>String(r.date||"").trim()!=="" && !String(r.detail||"").includes("Annulé"));
+  const done=act.filter(r=>r.fait).length, planned=act.length;
+  const byDay={}; const byWd=[0,1,2,3,4,5,6].map(()=>({done:0,planned:0,anyPast:true,any:false}));
+  for(const r of act){
+    const d=parseDate(r.date);
+    const key=String(r.date).trim();
+    if(d){
+      if(!byDay[key]) byDay[key]=[];
+      byDay[key].push(r);
+      const w=byWd[wdIndex(d)]; w.any=true; w.planned++; if(r.fait) w.done++;
+      if(!(key<today)) w.anyPast=false;
+    }
+  }
+  const full=Object.values(byDay).filter(rs=>rs.length&&rs.every(r=>r.fait)).length;
+  const t=wdIndex(parseDate(today)||new Date());
+  const weekdays=JOURS.map((j,i)=>({
+    jour:j, done:byWd[i].done, planned:byWd[i].planned,
+    pct:byWd[i].planned?pctOf(byWd[i].done,byWd[i].planned):null,
+    today:i===t
+  }));
+  const td=act.filter(r=>String(r.date).trim()===today);
+  const tdon=td.filter(r=>r.fait).length;
+  return {
+    today,
+    total:{done,planned,pct:pctOf(done,planned)},
+    sessions:{full,days:Object.keys(byDay).length},
+    today_stats:{done:tdon,planned:td.length,pct:pctOf(tdon,td.length),exos:td.map(r=>({exercice:r.exercice,detail:String(r.detail||"").replace(/^🔴\s*/,""),fait:!!r.fait}))},
+    weekdays, tips:conseils(act,today)
+  };
+}
+function render(d){
+  document.getElementById('date').textContent=d.today;
+  const t=d.total,p=t.pct;
+  document.getElementById('total').innerHTML=
+    '<div class="total"><div class="big" style="color:'+color(p)+'">'+p+'<small> %</small></div>'+
+    '<div class="meter"><i style="width:'+Math.max(0,Math.min(100,p))+'%;background:'+color(p)+'"></i></div>'+
+    '<div class="meta">'+t.done+' / '+t.planned+' exos · '+d.sessions.full+'/'+d.sessions.days+' séance(s) à 100 %</div></div>';
+  const ts=d.today_stats;
+  let th='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b>'+ts.done+'/'+ts.planned+' exos</b><span style="color:'+color(ts.pct)+';font-weight:700">'+ts.pct+' %</span></div>';
+  if(!ts.exos.length){th+='<div class="empty">Pas de séance prévue aujourd\'hui.</div>';}
+  else{
+    th+='<div class="meter" style="margin-bottom:8px"><i style="width:'+Math.min(100,ts.pct)+'%;background:'+color(ts.pct)+'"></i></div>';
+    th+=ts.exos.map(e=>'<div class="exo '+(e.fait?'done':'')+'"><div class="ic">'+(e.fait?'✅':'⬜')+'</div><div class="t"><div class="name">'+esc(e.exercice)+'</div><div class="det">'+esc(e.detail)+'</div></div></div>').join('');
+  }
+  document.getElementById('today').innerHTML=th;
+  let rows='<thead><tr><th>Jour</th><th class="num">Fait</th><th class="num">Prévu</th><th class="num">%</th><th>Progression</th></tr></thead><tbody>';
+  for(const w of d.weekdays){
+    const has=w.planned>0,c=has?color(w.pct):'var(--muted)';
+    rows+='<tr class="'+(w.today?'today':'')+'"><td>'+esc(w.jour)+(w.today?' ◀':'')+'</td><td class="num">'+(has?w.done:'—')+'</td><td class="num">'+(has?w.planned:'—')+'</td><td class="num" style="color:'+c+';font-weight:700">'+(has?w.pct+' %':'—')+'</td><td>'+(has?'<div class="bar"><i style="width:'+Math.max(0,Math.min(100,w.pct))+'%;background:'+c+'"></i></div>':'<span style="color:var(--muted)">—</span>')+'</td></tr>';
+  }
+  rows+='</tbody>';
+  document.getElementById('week').innerHTML=rows;
+  document.getElementById('tips').innerHTML=d.tips.map(x=>'<div class="tip">'+esc(x)+'</div>').join('');
+  document.getElementById('foot').textContent='Mis à jour '+new Date().toLocaleTimeString('fr-CH',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · actualisation auto toutes les 30 s';
+}
+let last=null;
+async function load(){
+  try{
+    const r=await fetch(BRIDGE+(BRIDGE.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});
+    const j=await r.json();
+    if(!j||!Array.isArray(j.lignes)) throw new Error('réponse invalide');
+    last=j.lignes;
+    render(compute(last,todayISO()));
+  }catch(e){
+    document.getElementById('foot').textContent='Mise à jour impossible pour le moment ('+e.message+') · nouvel essai dans 30 s';
+    if(!last) document.getElementById('total').innerHTML='<div class="empty">Impossible de charger le Sheet.</div>';
+  }
+}
+load();setInterval(load,30000);
+</script></body></html>
