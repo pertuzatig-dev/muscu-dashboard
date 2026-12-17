@@ -34,6 +34,10 @@ tr.today td:last-child{border-radius:0 8px 8px 0}
 .exo .name{font-weight:600;overflow-wrap:anywhere}
 .exo .det{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .exo.done .name{text-decoration:line-through;color:var(--muted)}
+a.exo{text-decoration:none;color:inherit;-webkit-tap-highlight-color:rgba(25,103,210,.12)}
+a.exo:active{background:#f1f3f4;border-radius:8px}
+a.exo .name{color:var(--blue)}
+a.exo .name::after{content:" ↗";font-size:12px;color:var(--muted)}
 .tip{display:flex;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .tip:last-child{border-bottom:none}
 .empty{color:var(--muted);font-style:italic;padding:6px 0}
@@ -53,6 +57,32 @@ footer{color:var(--muted);font-size:11px;text-align:center;padding:8px 0 18px}
 <script>
 const BRIDGE="https://script.google.com/macros/s/AKfycbxo4x-uklDvhK6wzjeeoaXLmjQo8kGGsSVeQbpr6zWsIkLYJeBdSbX2tDvf10Hc0-qS/exec";
 const JOURS=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
+const MB="https://musclewiki.com/fr-fr/exercise/";
+const LIENS={
+ "Presse à poitrine machine":MB+"machine-chest-press",
+ "Tirage vertical":MB+"machine-pulldown",
+ "Tirage assis poulie":MB+"machine-seated-cable-row",
+ "Développé épaules machine":MB+"machine-overhand-overhead-press",
+ "Élévations latérales":MB+"machine-standing-lateral-raise",
+ "Élévations latérales haltères":MB+"dumbbell-lateral-raise",
+ "Face pull":MB+"machine-face-pulls",
+ "Curl pupitre machine":MB+"machine-seated-plate-loaded-preacher-curl",
+ "Triceps corde":MB+"cable-rope-pushdown",
+ "Crunch machine":MB+"machine-crunch",
+ "Presse à cuisses":MB+"machine-leg-press",
+ "Leg curl assis":MB+"seated-leg-curl",
+ "Extension quadriceps machine":MB+"machine-leg-extension",
+ "Mollets assis machine":MB+"machine-seated-calf-raises",
+ "Étirement des pectoraux":MB+"chest-stretch-variation-one",
+ "Étirement des épaules":MB+"shoulders-stretch-variation-one",
+ "Étirement des dorsaux":MB+"lats-stretch-variation-one",
+ "Étirement des triceps":MB+"triceps-stretch-variation-three",
+ "Étirement des biceps":MB+"biceps-stretch-variation-one",
+ "Étirement des quadriceps":MB+"quads-stretch-variation-one",
+ "Étirement des ischio-jambiers":MB+"hamstrings-stretch-variation-one",
+ "Étirement des fessiers":MB+"glutes-stretch-variation-two",
+ "Étirement des mollets":MB+"calves-stretch-variation-one"
+};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function color(p){return p>=100?'var(--green)':p>=50?'var(--yellow)':p>0?'var(--orange)':'var(--red)'}
 function todayISO(){
@@ -153,7 +183,11 @@ function render(d){
   if(!ts.exos.length){th+='<div class="empty">Pas de séance prévue aujourd\'hui.</div>';}
   else{
     th+='<div class="meter" style="margin-bottom:8px"><i style="width:'+Math.min(100,ts.pct)+'%;background:'+color(ts.pct)+'"></i></div>';
-    th+=ts.exos.map(e=>'<div class="exo '+(e.fait?'done':'')+'"><div class="ic">'+(e.fait?'✅':'⬜')+'</div><div class="t"><div class="name">'+esc(e.exercice)+'</div><div class="det">'+esc(e.detail)+'</div></div></div>').join('');
+    th+=ts.exos.map(e=>{
+      const u=LIENS[e.exercice];
+      const inner='<div class="ic">'+(e.fait?'✅':'⬜')+'</div><div class="t"><div class="name">'+esc(e.exercice)+'</div><div class="det">'+esc(e.detail)+'</div></div>';
+      return u?'<a class="exo '+(e.fait?'done':'')+'" href="'+u+'" target="_blank" rel="noopener">'+inner+'</a>':'<div class="exo '+(e.fait?'done':'')+'">'+inner+'</div>';
+    }).join('');
   }
   document.getElementById('today').innerHTML=th;
   let rows='<thead><tr><th>Jour</th><th class="num">Fait</th><th class="num">Prévu</th><th class="num">%</th><th>Progression</th></tr></thead><tbody>';
