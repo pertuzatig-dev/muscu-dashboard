@@ -38,6 +38,15 @@ tr.today td:last-child{border-radius:0 8px 8px 0}
 .exo .chk[disabled]{opacity:.45}
 .exo a.name{color:var(--blue);text-decoration:none;display:inline-block}
 .exo a.name::after{content:" ↗";font-size:12px;color:var(--muted)}
+.note{display:flex;align-items:center;gap:6px;margin-top:5px;flex-wrap:wrap}
+.note .nt{font-size:13px;font-style:italic;background:#fff8e1;border-radius:7px;padding:2px 7px;overflow-wrap:anywhere}
+.note-btn{background:#fff;border:1px solid var(--line);border-radius:99px;color:var(--blue);font:inherit;font-size:12px;padding:3px 9px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.note-btn:active{background:#f1f3f4}
+.note-btn[disabled]{opacity:.45}
+.note-edit{display:flex;gap:6px;margin-top:6px}
+.note-edit input{flex:1;min-width:0;font:inherit;font-size:16px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;color:var(--ink);background:#fff}
+.note-edit button{font:inherit;border:1px solid var(--line);border-radius:9px;padding:6px 11px;background:#fff;color:var(--blue);cursor:pointer;white-space:nowrap}
+.note-edit button.save{background:var(--blue);color:#fff;border-color:var(--blue)}
 .tip{display:flex;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .tip:last-child{border-bottom:none}
 .empty{color:var(--muted);font-style:italic;padding:6px 0}
@@ -170,10 +179,11 @@ function compute(rows,today){
     today,
     total:{done,planned,pct:pctOf(done,planned)},
     sessions:{full,days:Object.keys(byDay).length},
-    today_stats:{done:tdon,planned:td.length,pct:pctOf(tdon,td.length),exos:td.map(r=>({exercice:r.exercice,detail:String(r.detail||"").replace(/^🔴\s*/,""),fait:!!r.fait}))},
+    today_stats:{done:tdon,planned:td.length,pct:pctOf(tdon,td.length),exos:td.map(r=>({exercice:r.exercice,detail:String(r.detail||"").replace(/^🔴\s*/,""),fait:!!r.fait,note:String(r.note||"")}))},
     weekdays, tips:conseils(act,today)
   };
 }
+let EDIT_NOTE=null;
 function render(d){
   document.getElementById('date').textContent=d.today;
   const t=d.total,p=t.pct;
@@ -192,7 +202,15 @@ function render(d){
       const busy=!!PENDING[k];
       const btn='<button type="button" class="chk" data-ex="'+esc(e.exercice)+'" data-date="'+esc(d.today)+'" aria-pressed="'+(e.fait?'true':'false')+'" aria-label="'+(e.fait?'Décocher':'Cocher')+' '+esc(e.exercice)+'"'+(busy?' disabled':'')+'>'+(e.fait?'✅':'⬜')+'</button>';
       const nm=u?'<a class="name" href="'+u+'" target="_blank" rel="noopener">'+esc(e.exercice)+'</a>':'<div class="name">'+esc(e.exercice)+'</div>';
-      return '<div class="exo '+(e.fait?'done':'')+'">'+btn+'<div class="t">'+nm+'<div class="det">'+esc(e.detail)+'</div></div></div>';
+      const note=String(e.note||"");
+      const ed=EDIT_NOTE&&EDIT_NOTE.date===d.today&&EDIT_NOTE.ex===e.exercice;
+      let nz;
+      if(ed){
+        nz='<div class="note-edit"><input class="note-input" type="text" value="'+esc(EDIT_NOTE.draft)+'" placeholder="ex : pas le temps, occupée, douleur…" maxlength="120" data-ex="'+esc(e.exercice)+'" data-date="'+esc(d.today)+'"><button type="button" class="save" data-act="save-note">OK</button><button type="button" data-act="cancel-note" aria-label="Annuler">✕</button></div>';
+      }else{
+        nz='<div class="note">'+(note?'<span class="nt">📝 '+esc(note)+'</span>':'')+'<button type="button" class="note-btn" data-act="edit-note" data-ex="'+esc(e.exercice)+'" data-date="'+esc(d.today)+'"'+(busy?' disabled':'')+'>'+(note?'✏️ Modifier':'＋ Note')+'</button></div>';
+      }
+      return '<div class="exo '+(e.fait?'done':'')+'">'+btn+'<div class="t">'+nm+'<div class="det">'+esc(e.detail)+'</div>'+nz+'</div></div>';
     }).join('');
   }
   document.getElementById('today').innerHTML=th;
@@ -212,13 +230,20 @@ function keyOf(date,ex){return date+'|'+ex}
 function rowsWithPending(rows){
   return rows.map(r=>{
     const p=PENDING[keyOf(String(r.date||'').trim(),r.exercice)];
-    return p?Object.assign({},r,{fait:p.fait}):r;
+    return p?Object.assign({},r,p):r;
   });
 }
 function etat(date,ex){
-  if(PENDING[keyOf(date,ex)]) return PENDING[keyOf(date,ex)].fait;
+  const p=PENDING[keyOf(date,ex)];
+  if(p&&p.fait!==undefined) return p.fait;
   const r=(last||[]).find(r=>String(r.date||'').trim()===date&&r.exercice===ex);
   return !!(r&&r.fait);
+}
+function noteOf(date,ex){
+  const p=PENDING[keyOf(date,ex)];
+  if(p&&p.note!==undefined) return p.note;
+  const r=(last||[]).find(r=>String(r.date||'').trim()===date&&r.exercice===ex);
+  return r?String(r.note||""):"";
 }
 async function load(){
   try{
@@ -226,7 +251,7 @@ async function load(){
     const j=await r.json();
     if(!j||!Array.isArray(j.lignes)) throw new Error('réponse invalide');
     last=j.lignes;
-    render(compute(rowsWithPending(last),todayISO()));
+    if(!EDIT_NOTE) render(compute(rowsWithPending(last),todayISO()));
     return true;
   }catch(e){
     document.getElementById('foot').textContent='Mise à jour impossible pour le moment ('+e.message+') · nouvel essai dans 30 s';
@@ -235,6 +260,7 @@ async function load(){
   }
 }
 async function toggle(date,ex,fait){
+  if(EDIT_NOTE) return;
   const k=keyOf(date,ex);
   if(PENDING[k]) return;
   PENDING[k]={fait:fait};
@@ -256,11 +282,65 @@ async function toggle(date,ex,fait){
   delete PENDING[k];
   if(last) render(compute(rowsWithPending(last),todayISO()));
 }
+async function saveNote(date,ex,note){
+  const k=keyOf(date,ex);
+  if(PENDING[k]) return;
+  note=String(note||"").trim();
+  PENDING[k]={note:note};
+  EDIT_NOTE=null;
+  if(last) render(compute(rowsWithPending(last),todayISO()));
+  try{
+    await fetch(BRIDGE,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({maj:{date:date,items:[{exercice:ex,note:note}]}})});
+  }catch(e){
+    delete PENDING[k];
+    if(last) render(compute(rowsWithPending(last),todayISO()));
+    document.getElementById('foot').textContent='Note non enregistrée ('+e.message+') · réessaie';
+    return;
+  }
+  for(let i=0;i<8;i++){
+    await new Promise(r=>setTimeout(r,450));
+    const ok=await load();
+    const r=(last||[]).find(r=>String(r.date||'').trim()===date&&r.exercice===ex);
+    if(ok&&r&&String(r.note||'').trim()===note) break;
+  }
+  delete PENDING[k];
+  if(last) render(compute(rowsWithPending(last),todayISO()));
+}
+function focusNoteInput(){
+  const inp=document.querySelector('#today .note-input');
+  if(inp){try{inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}catch(e){}}
+}
 document.getElementById('today').addEventListener('click',ev=>{
-  const b=ev.target.closest('button.chk');
-  if(!b||b.disabled) return;
-  const ex=b.getAttribute('data-ex'), date=b.getAttribute('data-date');
-  toggle(date,ex,!etat(date,ex));
+  const chk=ev.target.closest('button.chk');
+  if(chk&&!chk.disabled){
+    const ex=chk.getAttribute('data-ex'), date=chk.getAttribute('data-date');
+    toggle(date,ex,!etat(date,ex));
+    return;
+  }
+  const act=ev.target.closest('[data-act]');
+  if(!act||act.disabled) return;
+  const a=act.getAttribute('data-act');
+  const ex=act.getAttribute('data-ex'), date=act.getAttribute('data-date');
+  if(a==='edit-note'){
+    EDIT_NOTE={date:date,ex:ex,draft:noteOf(date,ex)};
+    if(last) render(compute(rowsWithPending(last),todayISO()));
+    focusNoteInput();
+  }else if(a==='cancel-note'){
+    EDIT_NOTE=null;
+    if(last) render(compute(rowsWithPending(last),todayISO()));
+  }else if(a==='save-note'){
+    const inp=document.querySelector('#today .note-input');
+    if(inp) saveNote(inp.getAttribute('data-date'),inp.getAttribute('data-ex'),inp.value);
+  }
+});
+document.getElementById('today').addEventListener('input',ev=>{
+  if(EDIT_NOTE&&ev.target.classList&&ev.target.classList.contains('note-input')) EDIT_NOTE.draft=ev.target.value;
+});
+document.getElementById('today').addEventListener('keydown',ev=>{
+  if(ev.key==='Enter'&&ev.target.classList&&ev.target.classList.contains('note-input')){
+    ev.preventDefault();
+    saveNote(ev.target.getAttribute('data-date'),ev.target.getAttribute('data-ex'),ev.target.value);
+  }
 });
 load();setInterval(load,30000);
 </script></body></html>
