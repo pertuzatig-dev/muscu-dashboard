@@ -29,15 +29,15 @@ tr.today td:last-child{border-radius:0 8px 8px 0}
 .bar>i{display:block;height:100%;border-radius:99px;background:var(--green)}
 .exo{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:flex-start}
 .exo:last-child{border-bottom:none}
-.exo .ic{font-size:17px;line-height:1.2;flex:none}
 .exo .t{flex:1;min-width:0}
 .exo .name{font-weight:600;overflow-wrap:anywhere}
 .exo .det{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .exo.done .name{text-decoration:line-through;color:var(--muted)}
-a.exo{text-decoration:none;color:inherit;-webkit-tap-highlight-color:rgba(25,103,210,.12)}
-a.exo:active{background:#f1f3f4;border-radius:8px}
-a.exo .name{color:var(--blue)}
-a.exo .name::after{content:" ↗";font-size:12px;color:var(--muted)}
+.exo .chk{background:none;border:0;padding:7px 8px;margin:-7px 0 -7px -8px;font-size:22px;line-height:1.1;cursor:pointer;flex:none;border-radius:10px;font-family:inherit;-webkit-tap-highlight-color:transparent}
+.exo .chk:active{background:#f1f3f4}
+.exo .chk[disabled]{opacity:.45}
+.exo a.name{color:var(--blue);text-decoration:none;display:inline-block}
+.exo a.name::after{content:" ↗";font-size:12px;color:var(--muted)}
 .tip{display:flex;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .tip:last-child{border-bottom:none}
 .empty{color:var(--muted);font-style:italic;padding:6px 0}
@@ -188,8 +188,11 @@ function render(d){
     th+='<div class="meter" style="margin-bottom:8px"><i style="width:'+Math.min(100,ts.pct)+'%;background:'+color(ts.pct)+'"></i></div>';
     th+=ts.exos.map(e=>{
       const u=LIENS[e.exercice];
-      const inner='<div class="ic">'+(e.fait?'✅':'⬜')+'</div><div class="t"><div class="name">'+esc(e.exercice)+'</div><div class="det">'+esc(e.detail)+'</div></div>';
-      return u?'<a class="exo '+(e.fait?'done':'')+'" href="'+u+'" target="_blank" rel="noopener">'+inner+'</a>':'<div class="exo '+(e.fait?'done':'')+'">'+inner+'</div>';
+      const k=keyOf(d.today,e.exercice);
+      const busy=!!PENDING[k];
+      const btn='<button type="button" class="chk" data-ex="'+esc(e.exercice)+'" data-date="'+esc(d.today)+'" aria-pressed="'+(e.fait?'true':'false')+'" aria-label="'+(e.fait?'Décocher':'Cocher')+' '+esc(e.exercice)+'"'+(busy?' disabled':'')+'>'+(e.fait?'✅':'⬜')+'</button>';
+      const nm=u?'<a class="name" href="'+u+'" target="_blank" rel="noopener">'+esc(e.exercice)+'</a>':'<div class="name">'+esc(e.exercice)+'</div>';
+      return '<div class="exo '+(e.fait?'done':'')+'">'+btn+'<div class="t">'+nm+'<div class="det">'+esc(e.detail)+'</div></div></div>';
     }).join('');
   }
   document.getElementById('today').innerHTML=th;
@@ -204,17 +207,60 @@ function render(d){
   document.getElementById('foot').textContent='Mis à jour '+new Date().toLocaleTimeString('fr-CH',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+' · actualisation auto toutes les 30 s';
 }
 let last=null;
+const PENDING={};
+function keyOf(date,ex){return date+'|'+ex}
+function rowsWithPending(rows){
+  return rows.map(r=>{
+    const p=PENDING[keyOf(String(r.date||'').trim(),r.exercice)];
+    return p?Object.assign({},r,{fait:p.fait}):r;
+  });
+}
+function etat(date,ex){
+  if(PENDING[keyOf(date,ex)]) return PENDING[keyOf(date,ex)].fait;
+  const r=(last||[]).find(r=>String(r.date||'').trim()===date&&r.exercice===ex);
+  return !!(r&&r.fait);
+}
 async function load(){
   try{
     const r=await fetch(BRIDGE+(BRIDGE.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});
     const j=await r.json();
     if(!j||!Array.isArray(j.lignes)) throw new Error('réponse invalide');
     last=j.lignes;
-    render(compute(last,todayISO()));
+    render(compute(rowsWithPending(last),todayISO()));
+    return true;
   }catch(e){
     document.getElementById('foot').textContent='Mise à jour impossible pour le moment ('+e.message+') · nouvel essai dans 30 s';
     if(!last) document.getElementById('total').innerHTML='<div class="empty">Impossible de charger le Sheet.</div>';
+    return false;
   }
 }
+async function toggle(date,ex,fait){
+  const k=keyOf(date,ex);
+  if(PENDING[k]) return;
+  PENDING[k]={fait:fait};
+  if(last) render(compute(rowsWithPending(last),todayISO()));
+  try{
+    await fetch(BRIDGE,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({maj:{date:date,items:[{exercice:ex,fait:fait}]}})});
+  }catch(e){
+    delete PENDING[k];
+    if(last) render(compute(rowsWithPending(last),todayISO()));
+    document.getElementById('foot').textContent='Coche non enregistrée ('+e.message+') · réessaie';
+    return;
+  }
+  for(let i=0;i<8;i++){
+    await new Promise(r=>setTimeout(r,450));
+    const ok=await load();
+    const r=(last||[]).find(r=>String(r.date||'').trim()===date&&r.exercice===ex);
+    if(ok&&r&&!!r.fait===fait) break;
+  }
+  delete PENDING[k];
+  if(last) render(compute(rowsWithPending(last),todayISO()));
+}
+document.getElementById('today').addEventListener('click',ev=>{
+  const b=ev.target.closest('button.chk');
+  if(!b||b.disabled) return;
+  const ex=b.getAttribute('data-ex'), date=b.getAttribute('data-date');
+  toggle(date,ex,!etat(date,ex));
+});
 load();setInterval(load,30000);
 </script></body></html>
