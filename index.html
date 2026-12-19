@@ -51,11 +51,26 @@ tr.today td:last-child{border-radius:0 8px 8px 0}
 .tip:last-child{border-bottom:none}
 .empty{color:var(--muted);font-style:italic;padding:6px 0}
 .btn{display:inline-block;margin-left:auto;font-size:12px;color:var(--blue);text-decoration:none;border:1px solid var(--line);border-radius:99px;padding:4px 10px;background:#fff}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 4px 6px}
+.sec-head h2{margin:0}
+.rain{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;background:#fff;border:1px solid var(--line);border-radius:99px;padding:4px 10px 4px 5px;position:relative}
+.rain input{position:absolute;opacity:0;pointer-events:none}
+.rain .sw{position:relative;width:34px;height:20px;border-radius:99px;background:#d0d7de;transition:background .2s;flex:none}
+.rain .sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.rain input:checked + .sw{background:var(--blue)}
+.rain input:checked + .sw::after{transform:translateX(14px)}
+.rain input:checked ~ .rl{color:var(--blue)}
+.rain input:focus-visible + .sw{outline:2px solid var(--blue);outline-offset:2px}
+.card.rainy{background:linear-gradient(180deg,#f3f8ff,#fff);border-color:#cfe0f5}
+.rainbanner{font-size:12px;color:#1f5fa8;background:#eaf3ff;border:1px solid #d3e3f8;border-radius:9px;padding:6px 9px;margin-bottom:8px;line-height:1.4}
+.alt{color:var(--muted);font-size:11px;margin-top:2px}
+.resttitle{font-weight:600;font-size:13px;margin:10px 0 4px;color:#1f5fa8}
+.bonus{font-size:11px;color:var(--muted);margin-top:4px}
 footer{color:var(--muted);font-size:11px;text-align:center;padding:8px 0 18px}
 </style></head><body><div class="wrap">
 <h1>🏋️ Muscu <span class="sub" id="date"></span><a class="btn" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/11-6WZsMws0roiOuyLutxcavm5ZhDsoodBdz7VZ4dFVE/edit">Ouvrir le Sheet ↗</a></h1>
 <div class="card" id="total"><div class="empty">Chargement…</div></div>
-<h2>Aujourd'hui</h2>
+<div class="sec-head"><h2>Aujourd'hui</h2><label class="rain" title="Remplace les exos du jour par leur version maison, allégée"><input type="checkbox" id="rainy" role="switch" aria-label="Jour de pluie : exos à la maison"><span class="sw"></span><span class="rl">☔ Jour de pluie</span></label></div>
 <div class="card" id="today"></div>
 <h2>Par jour de la semaine</h2>
 <div class="card" style="padding:4px 10px"><table id="week"></table></div>
@@ -93,8 +108,40 @@ const LIENS={
  "Étirement des quadriceps":MB+"quads-stretch-variation-one",
  "Étirement des ischio-jambiers":MB+"hamstrings-stretch-variation-one",
  "Étirement des fessiers":MB+"glutes-stretch-variation-two",
- "Étirement des mollets":MB+"calves-stretch-variation-one"
+ "Étirement des mollets":MB+"calves-stretch-variation-one",
+ "Pompes":MB+"push-up",
+ "Cardio vélo / marche inclinée":MB+"cardio-jumping-jacks"
 };
+const RAINY_KEY="muscu-rainy";
+let RAINY=false;
+try{RAINY=localStorage.getItem(RAINY_KEY)==="1"}catch(e){}
+const HOME={
+ "Échauffement":{nom:"Échauffement maison",detail:"3–5 min · cercles de bras, rotations, 10 squats",url:MB+"forward-arm-circle"},
+ "Presse à poitrine machine":{nom:"Pompes",detail:"2 × 8–12 · sur la planche, prise confortable",url:MB+"push-up"},
+ "Tirage vertical":{nom:"Tractions (ou négatives)",detail:"2 × 4–8 · négatives si besoin",url:MB+"pull-ups"},
+ "Tirage assis poulie":{nom:"Rowing haltère un bras",detail:"2 × 12 / bras · 5 kg",url:MB+"dumbbell-single-arm-row"},
+ "Presse à cuisses":{nom:"Squats",detail:"2 × 12–15 · poids du corps",url:MB+"bodyweight-squat"},
+ "Développé épaules machine":{nom:"Pompes piquées",detail:"2 × 6–10 · fesses hautes, bras tendus",url:MB+"bodyweight-pike-press"},
+ "Élévations latérales":{nom:"Élévations latérales haltère",detail:"2 × 12–15 / bras · 5 kg",url:MB+"dumbbell-lateral-raise"},
+ "Élévations latérales haltères":{nom:"Élévations latérales haltère",detail:"2 × 12–15 / bras · 5 kg",url:MB+"dumbbell-lateral-raise"},
+ "Face pull":{nom:"Oiseau haltère (arrière d'épaule)",detail:"2 × 12–15 / bras · 5 kg",url:MB+"dumbbell-rear-delt-fly"},
+ "Curl pupitre machine":{nom:"Curl haltère un bras",detail:"2 × 12–15 / bras · 5 kg",url:MB+"dumbbell-curl"},
+ "Curl pupitre barre EZ":{nom:"Curl haltère un bras",detail:"2 × 12–15 / bras · 5 kg",url:MB+"dumbbell-curl"},
+ "Triceps corde":{nom:"Extension triceps haltère",detail:"2 × 12–15 / bras · 5 kg, au-dessus de la tête",url:MB+"dumbbell-overhead-tricep-extension"},
+ "Crunch machine":{nom:"Crunch au sol",detail:"2 × 15–20",url:MB+"crunch"},
+ "Leg curl assis":{nom:"RDL haltère",detail:"2 × 12–15 · 5 kg, genoux un peu fléchis",url:MB+"dumbbell-romanian-deadlift"},
+ "Extension quadriceps machine":{nom:"Fentes arrière",detail:"2 × 8–12 / jambe · poids du corps",url:MB+"bodyweight-reverse-lunge"},
+ "Mollets assis machine":{nom:"Mollets debout",detail:"2 × 15–20 / jambe · poids du corps ou 5 kg",url:MB+"bodyweight-single-leg-calf-raise"},
+ "Mollets debout haltère":{nom:"Mollets debout",detail:"2 × 15–20 / jambe · poids du corps ou 5 kg",url:MB+"bodyweight-single-leg-calf-raise"},
+ "Cardio vélo / marche inclinée":{nom:"Cardio maison",detail:"5–10 min · jumping jacks, montées de genoux",url:MB+"cardio-jumping-jacks"},
+ "Pompes":{nom:"Pompes",detail:"2 × 8–12 · sur la planche, prise confortable",url:MB+"push-up"}
+};
+const RAIN_MIN=[
+ {nom:"Pompes",detail:"2 × 8–10 · sur la planche",url:MB+"push-up"},
+ {nom:"Squats",detail:"2 × 12–15 · poids du corps",url:MB+"bodyweight-squat"},
+ {nom:"Rowing haltère un bras",detail:"2 × 10 / bras · 5 kg",url:MB+"dumbbell-single-arm-row"},
+ {nom:"Planche",detail:"2 × 20–30 s",url:MB+"plank"}
+];
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function color(p){return p>=100?'var(--green)':p>=50?'var(--yellow)':p>0?'var(--orange)':'var(--red)'}
 function todayISO(){
@@ -192,16 +239,31 @@ function render(d){
     '<div class="meter"><i style="width:'+Math.max(0,Math.min(100,p))+'%;background:'+color(p)+'"></i></div>'+
     '<div class="meta">'+t.done+' / '+t.planned+' exos · '+d.sessions.full+'/'+d.sessions.days+' séance(s) à 100 %</div></div>';
   const ts=d.today_stats;
+  const rb=document.getElementById('rainy');
+  if(rb) rb.checked=RAINY;
+  document.getElementById('today').className='card'+(RAINY?' rainy':'');
   let th='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px"><b>'+ts.done+'/'+ts.planned+' exos</b><span style="color:'+color(ts.pct)+';font-weight:700">'+ts.pct+' %</span></div>';
-  if(!ts.exos.length){th+='<div class="empty">Pas de séance prévue aujourd\'hui.</div>';}
+  if(RAINY) th+='<div class="rainbanner">☔ Mode maison · 1 haltère 5 kg + barre de traction + planche de pompes · séance allégée (2 séries, 30–40 s de repos). Coche comme d\'habitude : ça compte pour la séance du jour.</div>';
+  if(!ts.exos.length){
+    th+='<div class="empty">Pas de séance prévue aujourd\'hui.</div>';
+    if(RAINY){
+      th+='<div class="resttitle">☔ Mini-séance pluie · 10 min à la maison</div>';
+      th+=RAIN_MIN.map(x=>'<div class="exo"><div class="t"><a class="name" href="'+x.url+'" target="_blank" rel="noopener">'+esc(x.nom)+'</a><div class="det">'+esc(x.detail)+'</div></div></div>').join('');
+      th+='<div class="bonus">Bonus non suivi dans le Sheet · de quoi juste bouger un peu.</div>';
+    }
+  }
   else{
     th+='<div class="meter" style="margin-bottom:8px"><i style="width:'+Math.min(100,ts.pct)+'%;background:'+color(ts.pct)+'"></i></div>';
     th+=ts.exos.map(e=>{
-      const u=LIENS[e.exercice];
+      const hm=RAINY?HOME[e.exercice]:null;
+      const nomAffiche=hm?hm.nom:e.exercice;
+      const detAffiche=hm?hm.detail:e.detail;
+      const u=hm?hm.url:LIENS[e.exercice];
       const k=keyOf(d.today,e.exercice);
       const busy=!!PENDING[k];
-      const btn='<button type="button" class="chk" data-ex="'+esc(e.exercice)+'" data-date="'+esc(d.today)+'" aria-pressed="'+(e.fait?'true':'false')+'" aria-label="'+(e.fait?'Décocher':'Cocher')+' '+esc(e.exercice)+'"'+(busy?' disabled':'')+'>'+(e.fait?'✅':'⬜')+'</button>';
-      const nm=u?'<a class="name" href="'+u+'" target="_blank" rel="noopener">'+esc(e.exercice)+'</a>':'<div class="name">'+esc(e.exercice)+'</div>';
+      const btn='<button type="button" class="chk" data-ex="'+esc(e.exercice)+'" data-date="'+esc(d.today)+'" aria-pressed="'+(e.fait?'true':'false')+'" aria-label="'+(e.fait?'Décocher':'Cocher')+' '+esc(nomAffiche)+'"'+(busy?' disabled':'')+'>'+(e.fait?'✅':'⬜')+'</button>';
+      const nm=u?'<a class="name" href="'+u+'" target="_blank" rel="noopener">'+esc(nomAffiche)+'</a>':'<div class="name">'+esc(nomAffiche)+'</div>';
+      const alt=(hm&&hm.nom!==e.exercice)?'<div class="alt">au lieu de : '+esc(e.exercice)+'</div>':'';
       const note=String(e.note||"");
       const ed=EDIT_NOTE&&EDIT_NOTE.date===d.today&&EDIT_NOTE.ex===e.exercice;
       let nz;
@@ -210,7 +272,7 @@ function render(d){
       }else{
         nz='<div class="note">'+(note?'<span class="nt">📝 '+esc(note)+'</span>':'')+'<button type="button" class="note-btn" data-act="edit-note" data-ex="'+esc(e.exercice)+'" data-date="'+esc(d.today)+'"'+(busy?' disabled':'')+'>'+(note?'✏️ Modifier':'＋ Note')+'</button></div>';
       }
-      return '<div class="exo '+(e.fait?'done':'')+'">'+btn+'<div class="t">'+nm+'<div class="det">'+esc(e.detail)+'</div>'+nz+'</div></div>';
+      return '<div class="exo '+(e.fait?'done':'')+'">'+btn+'<div class="t">'+nm+'<div class="det">'+esc(detAffiche)+'</div>'+alt+nz+'</div></div>';
     }).join('');
   }
   document.getElementById('today').innerHTML=th;
@@ -341,6 +403,12 @@ document.getElementById('today').addEventListener('keydown',ev=>{
     ev.preventDefault();
     saveNote(ev.target.getAttribute('data-date'),ev.target.getAttribute('data-ex'),ev.target.value);
   }
+});
+document.getElementById('rainy').addEventListener('change',ev=>{
+  RAINY=!!ev.target.checked;
+  try{localStorage.setItem(RAINY_KEY,RAINY?'1':'0')}catch(e){}
+  if(last) render(compute(rowsWithPending(last),todayISO()));
+  else document.getElementById('today').className='card'+(RAINY?' rainy':'');
 });
 load();setInterval(load,30000);
 </script></body></html>
